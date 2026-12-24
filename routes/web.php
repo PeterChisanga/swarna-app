@@ -5,6 +5,14 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\CrushingController;
 use App\Http\Controllers\CrushingMoistureController;
 use App\Http\Controllers\CrushingShiftReportController;
+
+use App\Http\Controllers\MillingMillEventController;
+use App\Http\Controllers\MillingController;
+use App\Http\Controllers\MillingDensityController;
+use App\Http\Controllers\MillingHourlyController;
+use App\Http\Controllers\MillingFeedAnalysisController;
+use App\Http\Controllers\MillingParticleSizeController;
+
 use App\Http\Controllers\DashboardController;
 use Illuminate\Support\Facades\Route;
 
@@ -29,19 +37,68 @@ Route::middleware('auth')->group(function () {
     Route::get('/crushing/status', [CrushingController::class, 'status'])->name('crushing.status');
 
     // Admin review (role is checked inside ApprovalController)
+    // Route::prefix('approvals')->name('approvals.')->group(function () {
+    //     Route::get('/', [ApprovalController::class, 'index'])->name('index');
+
+    //     Route::post('masters/{type}', [ApprovalController::class, 'storeMaster'])
+    //         ->whereIn('type', ['ore-types', 'streams'])->name('masters.store');
+    //     Route::post('masters/{type}/{id}/toggle', [ApprovalController::class, 'toggleMaster'])
+    //         ->whereIn('type', ['ore-types', 'streams'])->whereNumber('id')->name('masters.toggle');
+
+    //     Route::post('{kind}/{id}/approve', [ApprovalController::class, 'approve'])
+    //         ->whereIn('kind', ['shift', 'moisture'])->whereNumber('id')->name('approve');
+    //     Route::post('{kind}/{id}/reject', [ApprovalController::class, 'reject'])
+    //         ->whereIn('kind', ['shift', 'moisture'])->whereNumber('id')->name('reject');
+    //     Route::put('{kind}/{id}', [ApprovalController::class, 'update'])
+    //         ->whereIn('kind', ['shift', 'moisture'])->whereNumber('id')->name('update');
+    // });
+
     Route::prefix('approvals')->name('approvals.')->group(function () {
+        $kinds = [
+            'shift',
+            'moisture',
+            'milling-hourly',
+            'milling-density',
+            'milling-feed',
+            'milling-psize',
+        ];
+
         Route::get('/', [ApprovalController::class, 'index'])->name('index');
 
         Route::post('masters/{type}', [ApprovalController::class, 'storeMaster'])
-            ->whereIn('type', ['ore-types', 'streams'])->name('masters.store');
+            ->whereIn('type', ['ore-types', 'streams'])
+            ->name('masters.store');
+
         Route::post('masters/{type}/{id}/toggle', [ApprovalController::class, 'toggleMaster'])
-            ->whereIn('type', ['ore-types', 'streams'])->whereNumber('id')->name('masters.toggle');
+            ->whereIn('type', ['ore-types', 'streams'])
+            ->whereNumber('id')
+            ->name('masters.toggle');
 
         Route::post('{kind}/{id}/approve', [ApprovalController::class, 'approve'])
-            ->whereIn('kind', ['shift', 'moisture'])->whereNumber('id')->name('approve');
+            ->whereIn('kind', $kinds)
+            ->whereNumber('id')
+            ->name('approve');
+
         Route::post('{kind}/{id}/reject', [ApprovalController::class, 'reject'])
-            ->whereIn('kind', ['shift', 'moisture'])->whereNumber('id')->name('reject');
+            ->whereIn('kind', $kinds)
+            ->whereNumber('id')
+            ->name('reject');
+
         Route::put('{kind}/{id}', [ApprovalController::class, 'update'])
-            ->whereIn('kind', ['shift', 'moisture'])->whereNumber('id')->name('update');
+            ->whereIn('kind', $kinds)
+            ->whereNumber('id')
+            ->name('update');
     });
+
+
+    // ------------Milling Routes-------------
+    Route::get('/milling', [MillingController::class, 'index'])->name('milling.index');
+    Route::get('/milling/hourly-preview', [MillingController::class, 'hourlyPreview'])->name('milling.hourly.preview');
+    Route::post('/milling/density', [MillingDensityController::class, 'store'])->name('milling.density.store');
+    Route::post('/milling/hourly', [MillingHourlyController::class, 'store'])->name('milling.hourly.store');
+    Route::post('/milling/feed-analysis', [MillingFeedAnalysisController::class, 'store'])->name('milling.feed.store');
+    Route::post('/milling/particle-size', [MillingParticleSizeController::class, 'store'])->name('milling.psize.store');
+
+    Route::get('/milling/status', [MillingController::class, 'status'])->name('milling.status');
+    Route::post('/milling/mill-events', [MillingMillEventController::class, 'store'])->name('milling.event.store');
 });

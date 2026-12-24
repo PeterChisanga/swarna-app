@@ -5,8 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="csrf-token" content="{{ csrf_token() }}" />
     <title>@yield('title') · SMZL Plant Data</title>
+    <link rel="icon"
+      type="image/png"
+      href="{{ asset('images/logo.jpg') }}?v=1" />
     <link rel="stylesheet" href="{{ asset('css/styles.css') }}" />
     <link rel="stylesheet" href="{{ asset('css/crushing.css') }}" />
+    <link rel="stylesheet" href="{{ asset('css/milling-lab-summary.css') }}?v={{ filemtime(public_path('css/milling-lab-summary.css')) }}" />
   </head>
   <body data-page="@yield('page')">
     @php
@@ -35,12 +39,17 @@
           <span class="dot"></span>Crushing
         </a>
 
+        <a class="side-link {{ request()->routeIs('milling.*') ? 'active' : '' }}"
+            href="{{ route('milling.index') }}" @if(request()->routeIs('milling.*')) aria-current="page" @endif>
+            <span class="dot"></span>Milling
+        </a>
+
         @if($authUser->isAdmin())
           <div class="side-group-label">Plant-wide</div>
 
           <a class="side-link {{ request()->routeIs('approvals.*') ? 'active' : '' }}"
              href="{{ route('approvals.index') }}" @if(request()->routeIs('approvals.*')) aria-current="page" @endif>
-            <span class="dot"></span>Approvals
+            <span class="dot"></span>Reports & Approvals
             <span class="badge" id="pending-count">{{ $pendingCount }}</span>
           </a>
         @endif
@@ -66,7 +75,7 @@
           @endisset --}}
 
           <div class="top-actions">
-          <button type="button" class="mobile-menu" id="mobile-menu" aria-label="Open sections" aria-expanded="false">☰</button>
+            <button type="button" class="mobile-menu" id="mobile-menu" aria-label="Open sections" aria-expanded="false">☰</button>
 
             <form method="POST" action="{{ route('logout') }}" class="logout-form">
               @csrf
@@ -107,9 +116,6 @@
     <nav id="bottom-nav" aria-label="Quick navigation">
       <a class="bn-item {{ request()->routeIs('dashboard') ? 'active' : '' }}" href="{{ route('dashboard') }}">
         <span class="ic">⌂</span>Overview
-      </a>
-      <a class="bn-item {{ request()->routeIs('crushing.*') ? 'active' : '' }}" href="{{ route('crushing.index') }}">
-        <span class="ic">✎</span>Enter
       </a>
       @if($authUser->isAdmin())
         <a class="bn-item {{ request()->routeIs('approvals.*') ? 'active' : '' }}" href="{{ route('approvals.index') }}">

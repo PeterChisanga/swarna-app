@@ -514,3 +514,26 @@ button.top-link {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
+
+/* ---------- Mill live banner (Milling page) ---------- */
+.mill-live-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 16px;
+    margin-bottom: 20px;
+}
+.mill-live-grid .live-banner {
+    margin-bottom: 0;
+}
+.mill-live-grid .live-refresh {
+    grid-column: 1 / -1;
+}
+
+.mill-actions {
+    flex: 1 1 100%;
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line-soft);
+}

@@ -59,6 +59,18 @@ class User extends Authenticatable
         return in_array($this->role, ['Production', 'Admin'], true);
     }
 
+    /** Milling: density, hourly and ball charge forms (Production). Admin can also enter. */
+    public function canEnterMillingProduction(): bool
+    {
+        return in_array($this->role, ['Production', 'Admin'], true);
+    }
+
+    /** Milling: feed analysis and particle size forms (Lab). Admin can also enter. */
+    public function canEnterMillingLab(): bool
+    {
+        return in_array($this->role, ['Lab', 'Admin'], true);
+    }
+
     /** Lab captures moisture samples. Admin is allowed too (see README, decision 1). */
     public function canEnterMoisture(): bool
     {

@@ -74,4 +74,28 @@ class ShiftHelper
 
         return $d->toDateString();
     }
+
+    /**
+    * Milling readings are reported at the END of the hour they cover. The 08:00 reading (07:00 to 08:00) is
+    * reported by the Night team and the 18:00 reading (17:00 to 18:00) by the Day team, so a reading at a
+    * boundary time belongs to the shift that is ending.
+    */
+    public static function millingShiftFor(string $time): string
+    {
+        $t = substr($time, 0, 5);
+
+        return ($t > self::dayStart() && $t <= self::dayEnd()) ? 'Day' : 'Night';
+    }
+
+    /** A Milling reading at or before the day start belongs to the previous operating date. */
+    public static function millingOperatingDate(string $date, string $time): string
+    {
+        $d = Carbon::parse($date);
+
+        if (substr($time, 0, 5) <= self::dayStart()) {
+            $d->subDay();
+        }
+
+        return $d->toDateString();
+    }
 }

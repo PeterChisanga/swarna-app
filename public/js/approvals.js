@@ -1,23 +1,46 @@
 "use strict";
-/* Admin: approve / reject / edit, and the Admin-maintained dropdown lists. Depends on app.js. */
+
+/* Approvals for all configured sections. Depends on app.js. */
 (function () {
     const tbody = E("#admin-rows");
-    const base = tbody ? tbody.dataset.base : "";
+    const base = tbody?.dataset.base || "";
 
-    /* ---------- filters submit as soon as they change ---------- */
-    E("#filter-form")?.addEventListener("change", (e) =>
-        e.target.form.submit(),
-    );
+    const report = (kind) =>
+        (window.APPROVAL_REPORTS || {})[kind] || {
+            section: "",
+            label: "Record",
+        };
 
-    /* ---------- Review / Dropdown lists tabs ---------- */
+    const pairs = (list = []) => list.map((value) => [value, value]);
+
+    const withCurrent = (list = [], current) =>
+        current && !list.includes(current) ? [...list, current] : list;
+
+    /* ---------- Filters ---------- */
+    E("#filter-form")?.addEventListener("change", (event) => {
+        const form = event.currentTarget;
+
+        if (event.target.name === "section") {
+            form.elements.type.value = "all";
+        }
+
+        form.submit();
+    });
+
+    /* ---------- Tabs ---------- */
     function showPane(name) {
         document
             .querySelectorAll("#admin-tabs [data-admin]")
-            .forEach((b) =>
-                b.classList.toggle("active", b.dataset.admin === name),
-            );
-        E("#admin-review").hidden = name !== "review";
-        E("#admin-lists").hidden = name !== "lists";
+            .forEach((button) => {
+                button.classList.toggle(
+                    "active",
+                    button.dataset.admin === name,
+                );
+            });
+
+        if (E("#admin-review")) E("#admin-review").hidden = name !== "review";
+        if (E("#admin-lists")) E("#admin-lists").hidden = name !== "lists";
+
         history.replaceState(
             null,
             "",
@@ -26,57 +49,76 @@
                 : window.location.pathname + window.location.search,
         );
     }
-    document
-        .querySelectorAll("#admin-tabs [data-admin]")
-        .forEach((b) =>
-            b.addEventListener("click", () => showPane(b.dataset.admin)),
-        );
+
+    document.querySelectorAll("#admin-tabs [data-admin]").forEach((button) => {
+        button.addEventListener("click", () => showPane(button.dataset.admin));
+    });
+
     if (window.location.hash === "#lists") showPane("lists");
 
-    function done(res, fallback) {
-        if (res.ok) {
-            flashToast(res.data.message || fallback);
-            window.location.reload();
-            return true;
+    async function send(method, url, payload) {
+        try {
+            return await api(method, url, payload);
+        } catch {
+            return {
+                ok: false,
+                data: { message: "Could not reach the server. Try again." },
+            };
         }
-        return false;
     }
 
-    /* ---------- Approve / Reject / Edit ---------- */
+    function done(res, fallback) {
+        if (!res?.ok) return false;
+
+        flashToast(res.data?.message || fallback);
+        window.location.reload();
+        return true;
+    }
+
+    const recordUrl = (kind, id) =>
+        `${base}/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`;
+
+    /* ---------- Reject ---------- */
     function reject(kind, id, trigger) {
         returnFocus = trigger;
+        const info = report(kind);
+
         openModal(
             "Reject this record",
-            `<span><b>Crushing</b> · ${kind === "shift" ? "Shift report" : "Moisture sample"}</span>`,
-            `<p class="micro">A reason is required and will remain visible in the review log.</p>
-       <label for="review-reason" class="pv-label">Reason for rejection</label>
-       <textarea id="review-reason" rows="4" class="review-reason" maxlength="255" placeholder="Describe the incorrect reading"></textarea>`,
+            `<span><b>${esc(info.section)}</b> · ${esc(info.label)}</span>`,
+            `<p class="micro">A reason is required and stays in the review log.</p>
+             <label for="review-reason" class="pv-label">Reason for rejection</label>
+             <textarea id="review-reason" rows="4"
+                       class="review-reason" maxlength="255"></textarea>`,
             "Reject record",
             async () => {
                 const reason = E("#review-reason").value.trim();
+
                 if (!reason) {
                     setModalError("Enter a reason for rejecting this record.");
                     E("#review-reason").focus();
                     return;
                 }
-                const res = await api("POST", `${base}/${kind}/${id}/reject`, {
-                    review_note: reason,
-                });
-                if (!done(res, "Record rejected with a reason"))
+
+                const res = await send(
+                    "POST",
+                    recordUrl(kind, id) + "/reject",
+                    { review_note: reason },
+                );
+
+                if (!done(res, "Record rejected with a reason")) {
                     setModalError(
-                        res.data.message || "Could not reject the record.",
+                        res.data?.message || "Could not reject the record.",
                     );
+                }
             },
             "Cancel",
         );
     }
 
-    const pairs = (list) => list.map((v) => [v, v]);
-
+    /* ---------- Edit field definitions ---------- */
     function editFields(kind, d) {
-        const L = window.LISTS || { oreTypes: [], streams: [] };
-        const withCurrent = (list, current) =>
-            current && !list.includes(current) ? [...list, current] : list;
+        const L = window.LISTS || {};
 
         if (kind === "moisture") {
             return [
@@ -85,153 +127,321 @@
                 [
                     "crushed_ore_moisture_pct",
                     "Crushed ore moisture (%)",
-                    "text",
+                    "number",
                 ],
                 ["moisture_notes", "Moisture notes", "textarea", null, true],
             ];
         }
 
-        const fields = [
-            ["crushing_reading_date", "Crushing reading date", "date"],
-            ["crushing_reading_time", "Crushing reading time", "time"],
-            [
-                "crushing_ore_type",
-                "Crushing ore type",
-                "select",
-                pairs(withCurrent(L.oreTypes, d.values.crushing_ore_type)),
+        if (kind === "shift") {
+            const fields = [
+                ["crushing_reading_date", "Crushing reading date", "date"],
+                ["crushing_reading_time", "Crushing reading time", "time"],
+                [
+                    "crushing_ore_type",
+                    "Crushing ore type",
+                    "select",
+                    pairs(withCurrent(L.oreTypes, d.values.crushing_ore_type)),
+                ],
+                ["crushing_ore_name_id", "Crushing ore name / ID", "text"],
+                ["crushing_start_time", "Crushing start time", "time"],
+            ];
+
+            if (d.stage === "Closed") {
+                fields.push(
+                    [
+                        "crushing_moisture_sample_id",
+                        "Crushing moisture sample",
+                        "select",
+                        (d.moisture_options || []).map((o) => [
+                            String(o.id),
+                            o.label,
+                        ]),
+                        true,
+                    ],
+                    [
+                        "crusher_trucks_crushed",
+                        "Crusher trucks crushed",
+                        "text",
+                    ],
+                    ["crushing_stop_time", "Crushing stop time", "time"],
+                    [
+                        "crusher_running_hours",
+                        "Crusher running hours (h)",
+                        "number",
+                    ],
+                    [
+                        "crusher_downtime_hours",
+                        "Crusher downtime (h)",
+                        "number",
+                    ],
+                    [
+                        "crusher_downtime_reason",
+                        "Crusher downtime reason",
+                        "text",
+                    ],
+                    ["ore_stockpile_pct", "Ore stockpile (%)", "number"],
+                    [
+                        "crushing_shift_notes",
+                        "Crushing report note",
+                        "textarea",
+                        null,
+                        true,
+                    ],
+                );
+            }
+
+            return fields;
+        }
+
+        const milling = {
+            "milling-hourly": [
+                ["feed_rate_tph", "Feed rate (t/h)", "number"],
+                ["feed_totalizer_t", "Feed totalizer (t)", "number"],
+                ["belt_speed_ms", "Belt speed (m/s)", "number"],
             ],
-            ["crushing_ore_name_id", "Crushing ore name / ID", "text"],
-            ["crushing_start_time", "Crushing start time", "time"],
+
+            "milling-density": [
+                ["ball_mill_density", "Ball mill density", "number"],
+                ["classifier_density", "Classifier density", "number"],
+                ["water_flowrate_m3h", "Water flow rate (m³/h)", "number"],
+                ["water_totalizer_m3", "Water totalizer (m³)", "number"],
+            ],
+
+            "milling-feed": [
+                ["tcu_pct", "Total copper / TCu (%)", "number"],
+                ["ascu_pct", "Acid soluble copper / ASCu (%)", "number"],
+                ["scu_pct", "Sulphide copper / SCu (%)", "number"],
+                ["ca_pct", "Calcium / Ca (%)", "number"],
+                ["zn_pct", "Zinc / Zn (%)", "number"],
+                ["s_pct", "Sulphur / S (%)", "number"],
+                ["fe_pct", "Iron / Fe (%)", "number"],
+                ["k_pct", "Potassium / K (%)", "number"],
+                ["mg_pct", "Magnesium / Mg (%)", "number"],
+                ["sio2_pct", "Silica / SiO₂ (%)", "number"],
+                ["co_pct", "Cobalt / Co (%)", "number"],
+            ],
+
+            "milling-psize": [
+                ["passing_75um_pct", "Passing 75 µm (%)", "number"],
+                ["passing_106um_pct", "Passing 106 µm (%)", "number"],
+                ["retained_pct", "Retained (%)", "number"],
+            ],
+        };
+
+        if (!milling[kind]) throw new Error("Unknown editor");
+
+        const fields = [
+            ["reading_date", "Reading date", "date"],
+            ["reading_time", "Reading time", "time"],
+            ["mill", "Mill", "select", pairs(["BM1", "BM2"])],
         ];
 
-        // End-of-shift fields are only editable once the report is Closed.
-        if (d.stage === "Closed") {
-            fields.push(
-                [
-                    "crushing_moisture_sample_id",
-                    "Crushing moisture sample",
-                    "select",
-                    d.moisture_options.map((o) => [String(o.id), o.label]),
-                    true,
-                ],
-                ["crusher_trucks_crushed", "Crusher trucks crushed", "text"],
-                ["crushing_stop_time", "Crushing stop time", "time"],
-                ["crusher_running_hours", "Crusher running hours (h)", "text"],
-                ["crusher_downtime_hours", "Crusher downtime (h)", "text"],
-                ["crusher_downtime_reason", "Crusher downtime reason", "text"],
-                ["ore_stockpile_pct", "Ore stockpile (%)", "text"],
-                [
-                    "crushing_shift_notes",
-                    "Crushing report note",
-                    "textarea",
-                    null,
-                    true,
-                ],
-            );
+        if (kind === "milling-feed" || kind === "milling-psize") {
+            fields.push([
+                "stream_name",
+                "Sample stream",
+                "select",
+                pairs(withCurrent(L.millingStreams, d.values.stream_name)),
+                true,
+            ]);
         }
+
+        fields.push(...milling[kind]);
+
+        if (kind === "milling-feed") {
+            (L.extraElements || []).forEach((element) => {
+                fields.push([
+                    `extra_${element.id}`,
+                    element.label + (element.unit ? ` (${element.unit})` : ""),
+                    "number",
+                ]);
+            });
+        }
+
+        fields.push(["notes", "Notes", "textarea", null, true]);
         return fields;
     }
 
+    /* ---------- Edit modal ---------- */
     function edit(kind, id, trigger) {
-        let d;
+        let d, fields;
+
         try {
             d = JSON.parse(trigger.dataset.edit);
-        } catch (e) {
+            if (!d.values) throw new Error("Missing values");
+            fields = editFields(kind, d);
+        } catch {
             toast("Could not open the editor.");
             return;
         }
+
         returnFocus = trigger;
 
-        const cells = editFields(kind, d)
+        const cells = fields
             .map(([name, label, type, options, full]) => {
                 const value = d.values[name] ?? "";
                 let control;
+
                 if (type === "select") {
                     control =
-                        `<select id="edit-${name}" data-edit-field="${name}"><option value="">Select...</option>` +
+                        `<select id="edit-${name}" data-edit-field="${name}">
+                       <option value="">Select...</option>` +
                         options
                             .map(
-                                ([v, t]) =>
-                                    `<option value="${esc(v)}" ${String(v) === String(value) ? "selected" : ""}>${esc(t)}</option>`,
+                                ([v, text]) =>
+                                    `<option value="${esc(v)}"
+                            ${String(v) === String(value) ? "selected" : ""}>
+                            ${esc(text)}
+                         </option>`,
                             )
                             .join("") +
                         "</select>";
                 } else if (type === "textarea") {
-                    control = `<textarea id="edit-${name}" data-edit-field="${name}" rows="3">${esc(value)}</textarea>`;
+                    control = `<textarea id="edit-${name}" data-edit-field="${name}"
+                               rows="3">${esc(value)}</textarea>`;
                 } else {
-                    control = `<input id="edit-${name}" data-edit-field="${name}" type="${type}" value="${esc(value)}" autocomplete="off">`;
+                    const numeric =
+                        type === "number"
+                            ? ' step="any" min="0" inputmode="decimal"'
+                            : "";
+
+                    const maxDate =
+                        type === "date" && window.APPROVAL_TODAY
+                            ? ` max="${esc(window.APPROVAL_TODAY)}"`
+                            : "";
+
+                    control = `<input id="edit-${name}" data-edit-field="${name}"
+                            type="${type}" value="${esc(value)}"
+                            ${numeric}${maxDate} autocomplete="off">`;
                 }
-                return `<div class="${full ? "full" : ""}"><label for="edit-${name}">${esc(label)}</label>${control}</div>`;
+
+                return `<div class="${full ? "full" : ""}">
+                      <label for="edit-${name}">${esc(label)}</label>
+                      ${control}
+                    </div>`;
             })
             .join("");
 
+        const info = report(kind);
+
         openModal(
-            "Edit · " + (kind === "shift" ? "Shift report" : "Moisture sample"),
-            "<span><b>Status stays the same</b> until you change it deliberately in review.</span>",
+            "Edit · " + info.label,
+            `<span><b>${esc(info.section)}</b> · Status stays the same after editing.</span>`,
             `<div class="edit-grid">${cells}</div>`,
             "Save edit",
             async () => {
                 const payload = {};
-                document.querySelectorAll("[data-edit-field]").forEach((el) => {
-                    payload[el.dataset.editField] = el.value.trim();
-                });
-                const res = await api("PUT", `${base}/${kind}/${id}`, payload);
-                if (!done(res, "Edit saved; status unchanged"))
+                const inputs = [
+                    ...document.querySelectorAll("[data-edit-field]"),
+                ];
+
+                for (const input of inputs) {
+                    input.removeAttribute("aria-invalid");
+                    if (!input.reportValidity()) return;
+                    payload[input.dataset.editField] = input.value.trim();
+                }
+
+                const res = await send("PUT", recordUrl(kind, id), payload);
+
+                if (!done(res, "Edit saved; status unchanged")) {
                     setModalError(
-                        res.data.message || "Could not save the edit.",
+                        res.data?.message || "Could not save the edit.",
                     );
+
+                    let first;
+
+                    Object.keys(res.data?.errors || {}).forEach((name) => {
+                        const input = E(`#edit-${name}`);
+
+                        if (input) {
+                            input.setAttribute("aria-invalid", "true");
+                            first ??= input;
+                        }
+                    });
+
+                    first?.focus();
+                }
             },
             "Cancel",
         );
     }
 
-    tbody?.addEventListener("click", async (e) => {
-        const btn = e.target.closest("[data-action]");
-        if (!btn) return;
-        const { action, kind, id } = btn.dataset;
+    /* ---------- Row actions ---------- */
+    tbody?.addEventListener("click", async (event) => {
+        const button = event.target.closest("[data-action]");
+        if (!button || !tbody.contains(button)) return;
+
+        const { action, kind, id } = button.dataset;
 
         if (action === "approve") {
-            btn.disabled = true;
-            const res = await api("POST", `${base}/${kind}/${id}/approve`);
+            if (button.disabled) return;
+            button.disabled = true;
+
+            const res = await send("POST", recordUrl(kind, id) + "/approve");
+
             if (!done(res, "Record marked Approved")) {
-                btn.disabled = false;
-                toast(res.data.message || "Could not approve the record.");
+                button.disabled = false;
+                toast(res.data?.message || "Could not approve the record.");
             }
+        } else if (action === "reject") {
+            reject(kind, id, button);
+        } else if (action === "edit") {
+            edit(kind, id, button);
         }
-        if (action === "reject") reject(kind, id, btn);
-        if (action === "edit") edit(kind, id, btn);
     });
 
     /* ---------- Dropdown lists ---------- */
-    E("#admin-lists")?.addEventListener("click", async (e) => {
-        const btn = e.target.closest("[data-master-toggle]");
-        if (!btn) return;
-        btn.disabled = true;
-        const res = await api(
+    E("#admin-lists")?.addEventListener("click", async (event) => {
+        const button = event.target.closest("[data-master-toggle]");
+        if (!button || button.disabled) return;
+
+        button.disabled = true;
+
+        const res = await send(
             "POST",
-            `${base}/masters/${btn.dataset.masterToggle}/${btn.dataset.id}/toggle`,
+            `${base}/masters/${button.dataset.masterToggle}/${button.dataset.id}/toggle`,
         );
+
         if (!done(res, "Dropdown name status updated")) {
-            btn.disabled = false;
-            toast(res.data.message || "Could not update the list.");
+            button.disabled = false;
+            toast(res.data?.message || "Could not update the list.");
         }
     });
 
     document.querySelectorAll("[data-master-add]").forEach((form) => {
-        form.addEventListener("submit", async (e) => {
-            e.preventDefault();
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            if (!form.reportValidity()) return;
+
             const name = form.elements.name.value.trim();
+
             if (!name) {
                 toast("Enter a name to add.");
                 return;
             }
-            const res = await api(
+
+            const payload = { name };
+
+            if (form.elements.section_id) {
+                payload.section_id = form.elements.section_id.value;
+            }
+
+            const button = form.querySelector('[type="submit"]');
+            if (button.disabled) return;
+
+            button.disabled = true;
+
+            const res = await send(
                 "POST",
                 `${base}/masters/${form.dataset.masterAdd}`,
-                { name },
+                payload,
             );
-            if (!done(res, "Added to the dropdown list"))
-                toast(res.data.message || "Could not add the value.");
+
+            if (!done(res, "Added to the dropdown list")) {
+                button.disabled = false;
+                toast(res.data?.message || "Could not add the value.");
+            }
         });
     });
 })();

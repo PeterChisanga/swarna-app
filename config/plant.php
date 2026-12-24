@@ -11,4 +11,5 @@ return [
     'day_shift_start' => '08:00',
     'day_shift_end'   => '18:00',
     'open_report_max_hours' => 14,
+    'mill_down_after_minutes' => 30,
 ];
